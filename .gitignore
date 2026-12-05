@@ -1,0 +1,29 @@
+# Python 缓存
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# 虚拟环境
+venv/
+.venv/
+
+# 日志与报告
+logs/
+reports/
+
+# 压测结果
+perf_locust/*.csv
+
+# 练习草稿
+practice/
+
+# 个人文件
+简历草稿.md
+个人简历.docx
+
+# 本地配置（可能含密码）
+config/settings.local.yaml
+
+# 编辑器
+.vscode/
+.idea/

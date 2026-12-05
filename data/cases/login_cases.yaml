@@ -1,0 +1,64 @@
+# 登录 + 带 token 查询用户资料：被测服务是 mock/mock_server.py（跑之前先启动它）
+# 预期值全部来自 docs/用户注册登录-接口需求文档.md，不许自己编
+- name: 登录成功-预置账号
+  tags: [smoke]
+  request:
+    method: POST
+    path: http://127.0.0.1:8000/api/login
+    json:
+      username: tester01
+      password: pass1234
+  extract:
+    token: data.token
+  expected:
+    status_code: 200
+    json_path: code
+    json_value: 0
+
+- name: 带token查询用户资料
+  tags: [smoke]
+  request:
+    method: GET
+    path: http://127.0.0.1:8000/api/user/profile
+    headers:
+      Authorization: ${token}
+  expected:
+    status_code: 200
+    json_path: data.username
+    json_value: tester01
+
+- name: 登录失败-用户不存在
+  request:
+    method: POST
+    path: http://127.0.0.1:8000/api/login
+    json:
+      username: nobody_xyz
+      password: pass1234
+  expected:
+    status_code: 401
+    json_path: code
+    json_value: 40101
+- name:  登录失败—密码错误
+  request:
+    method: POST
+    path: http://127.0.0.1:8000/api/login
+    json:
+      username: tester01
+      password: wrong999
+  expected:
+    status_code: 401
+    json_path: code
+    json_value: 40102
+
+- name: 登录成功——带数据库校验
+  request:
+    method: POST
+    path: http://127.0.0.1:8000/api/login
+    json:
+      username: tester01
+      password: pass1234
+  expected:
+    status_code: 200
+    json_path: code
+    json_value: 0
+    db_check: "SELECT * FROM users WHERE username = 'admin'"

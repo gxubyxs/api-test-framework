@@ -1,0 +1,168 @@
+# 用户注册业务用例：被测服务是 mock/mock_server.py（跑之前先启动它）
+# 预期值全部来自 docs/用户注册登录-接口需求文档.md，不许自己编
+- name: 注册成功-随机用户名
+  tags: [smoke]
+  request:
+    method: POST
+    path: http://127.0.0.1:8000/api/register
+    json:
+      username: tester_${uniq}
+      password: pass1234
+      email: tester@example.com
+  expected:
+    status_code: 201
+    json_path: code
+    json_value: 0
+
+- name: 注册失败-用户名长度不足
+  request:
+    method: POST
+    path: http://127.0.0.1:8000/api/register
+    json:
+      username: abc
+      password: pass1234
+  expected:
+    status_code: 400
+    json_path: code
+    json_value: 40002
+
+- name: 注册失败-用户名已存在
+  request:
+    method: POST
+    path: http://127.0.0.1:8000/api/register
+    json:
+      username: tester01
+      password: pass1234
+  expected:
+    status_code: 409
+    json_path: code
+    json_value: 40901
+
+- name: 注册失败-用户名长度超限
+  request:
+    method: POST
+    path: http://127.0.0.1:8000/api/register
+    json:
+      username: qaz123wsx123edc12
+      password: pass1234
+  expected:
+    status_code: 400
+    json_path: code
+    json_value: 40002
+
+- name: 注册失败-用户名含非法字符
+  request:
+    method: POST
+    path: http://127.0.0.1:8000/api/register
+    json:
+      username: qaz123@
+      password: pass1234
+  expected:
+    status_code: 400
+    json_path: code
+    json_value: 40003
+
+- name: 注册失败—密码长度太短
+  request:
+    method: POST
+    path: http://127.0.0.1:8000/api/register
+    json:
+      username: tester01
+      password: "123"
+  expected:
+    status_code: 400
+    json_path: code
+    json_value: 40004
+
+- name: 注册失败—密码只含数字
+  request:
+    method: POST
+    path: http://127.0.0.1:8000/api/register
+    json:
+      username: tester01
+      password: "12345678"
+  expected:
+    status_code: 400
+    json_path: code
+    json_value: 40005
+
+- name: 注册失败-邮箱不含@
+  request:
+    method: POST
+    path: http://127.0.0.1:8000/api/register
+    json:
+      username: tester01
+      password: pass1234
+      email: testerexample.com
+  expected:
+    status_code: 400
+    json_path: code
+    json_value: 40006
+
+- name: 注册失败-参数缺失
+  request:
+    method: POST
+    path: http://127.0.0.1:8000/api/register
+    json:
+      username: request01
+  expected:
+    status_code: 400
+    json_path: code
+    json_value: 40001
+- name: 注册成功——密码长度下界
+  request:
+    method: POST
+    path: http://127.0.0.1:8000/api/register
+    json:
+      username: tester_${uniq}
+      password: ab1234
+  expected:
+    status_code: 201
+    json_path: code
+    json_value: 0
+
+- name: 注册成功——密码长度上限
+  request:
+    method: POST
+    path: http://127.0.0.1:8000/api/register
+    json:
+      username: tester_${uniq}
+      password: ab123456789012345678
+  expected:
+    status_code: 201
+    json_path: code
+    json_value: 0
+
+- name: 注册成功—用户名长度下界
+  request:
+    method: POST
+    path: http://127.0.0.1:8000/api/register
+    json:
+      username: ab12
+      password: pass1234
+  expected:
+    status_code: 201
+    json_path: code
+    json_value: 0
+
+- name: 注册成功-用户名上限
+  request:
+    method: POST
+    path: http://127.0.0.1:8000/api/register
+    json:
+      username: abcdefgh12345678
+      password: pass1234
+  expected:
+    status_code: 201
+    json_path: code
+    json_value: 0
+
+
+
+
+      
+
+      
+
+
+
