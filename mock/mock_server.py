@@ -6,11 +6,14 @@
 接口:  POST /api/register  POST /api/login  GET /api/user/profile  POST /api/reset
 """
 import json
+import os
 import re
 import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-HOST, PORT = "127.0.0.1", 8000
+# 默认只听本机回环；设置环境变量 MOCK_HOST=0.0.0.0 可让局域网内其他地址访问（便于抓包）
+HOST = os.environ.get("MOCK_HOST", "127.0.0.1")
+PORT = int(os.environ.get("MOCK_PORT", "8000"))
 
 USERS = {}    # username -> {"user_id", "password", "email"}
 TOKENS = {}   # token -> username

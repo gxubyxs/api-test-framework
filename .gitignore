@@ -24,6 +24,9 @@ practice/
 # 本地配置（可能含密码）
 config/settings.local.yaml
 
+# 本机环境修复脚本与安装包（含大文件，不入库）
+zentao_pkg/
+
 # 编辑器
 .vscode/
 .idea/
