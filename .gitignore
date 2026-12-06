@@ -21,6 +21,11 @@ practice/
 简历草稿.md
 个人简历.docx
 
+# 本地设备截图（含个人隐私，不入库）
+*.png
+*.jpg
+*.jpeg
+
 # 本地配置（可能含密码）
 config/settings.local.yaml
 
