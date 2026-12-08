@@ -2,7 +2,7 @@
 
 基于 **Python + pytest + requests** 的接口自动化测试框架，采用 YAML 数据驱动，
 内置 HTTP 请求封装、统一断言、日志输出与 HTML 报告；预留 Locust 压测与
-LLM（DeepSeek）Agent 扩展目录，适合作为接口测试 / 测开方向的练习与面试项目。
+LLM（DeepSeek）Agent 扩展入口，适合作为接口测试 / 测开方向的练习与面试项目。
 
 ## 项目定位
 
@@ -21,7 +21,6 @@ api_test_framework/
 ├── data/cases/        # YAML 用例文件
 ├── testcases/         # pytest 用例
 ├── perf_locust/       # Locust 压测脚本（扩展预留）
-├── llm_agent/         # LLM 评测扩展（预留）
 ├── reports/           # HTML 测试报告（自动生成）
 ├── logs/              # 运行日志（按天滚动）
 ├── pytest.ini         # pytest 配置
@@ -109,7 +108,7 @@ export DEEPSEEK_API_KEY=你的key  # Linux/Mac
 - **LLM Agent**：`core/agent/deepseek_client.py` 对接 DeepSeek（OpenAI 兼容协议），
   可扩展为 LLM 生成用例、响应语义评测（LLM-as-Judge）、Agent 调用工具探索测试。
 
-## 设计说明（面试讲点）
+## 设计说明
 
 - `HttpClient` 基于 `requests.Session`：复用 TCP 连接、统一 base_url 与超时、
   请求/响应全量日志落盘，便于排查失败用例；
