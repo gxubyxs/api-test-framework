@@ -1,7 +1,10 @@
-pytest>=7.4
-requests>=2.31
-PyYAML>=6.0
-pytest-html>=4.0
-locust>=2.20
-openai>=1.30
-PyMySQL>=1.1
+# 依赖必须带版本上界：只用 >= 会让 CI 每次装到最新版，
+# 一旦上游发破坏性版本，构建会毫无征兆地失败（且历史构建无法复现）。
+pytest>=7.4,<10
+pytest-html>=4.0,<5
+pytest-timeout>=2.3,<3
+requests>=2.31,<3
+PyYAML>=6.0,<7
+locust>=2.20,<3
+openai>=1.30,<4
+PyMySQL>=1.1,<3

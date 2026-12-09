@@ -1,18 +1,23 @@
 name: API Test
 
-# on：什么时候触发（中文：触发条件）
+# 触发条件
 on:
   push:
     branches: [ main ]
   pull_request:
   workflow_dispatch:          # 允许在网页上手动点按钮运行
 
+# 最小权限：默认 GITHUB_TOKEN 权限过宽，跑测试用不到写权限
+permissions:
+  contents: read
+
 jobs:
   pytest:
-    # runs-on：跑在哪台机器（中文：GitHub 提供的临时云主机）
     runs-on: ubuntu-latest
 
-    # steps：按顺序做什么（中文：执行步骤）
+    env:
+      MOCK_QUIET: "1"         # 关掉 mock 的逐条访问日志，避免刷屏
+
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
@@ -21,6 +26,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip           # 缓存依赖，省掉每次重复下载
 
       - name: 安装依赖
         run: |
@@ -29,19 +35,23 @@ jobs:
 
       - name: 启动 mock 服务
         run: |
-          # 后台启动被测服务，日志写到 mock.log
+          set -e
           nohup python mock/mock_server.py > mock.log 2>&1 &
-          # 轮询等待服务就绪，最多等 15 秒
+          # 轮询等待服务就绪；超时直接失败，不要带着不可用的被测服务继续跑
           for i in $(seq 1 15); do
             if curl -s -o /dev/null -X POST http://127.0.0.1:8000/api/reset; then
               echo "mock 服务已就绪"
-              break
+              exit 0
             fi
             sleep 1
           done
+          echo "mock 服务启动失败，日志如下："
+          cat mock.log
+          exit 1
 
       - name: 运行 pytest
-        run: python -m pytest
+        # --timeout 兜底：单条用例卡死时不让 job 耗到 6 小时上限
+        run: python -m pytest --timeout=120
 
       - name: 上传测试报告
         if: always()          # 不管用例过没过都上传，方便排查
@@ -49,3 +59,5 @@ jobs:
         with:
           name: pytest-report
           path: reports/report.html
+          if-no-files-found: warn
+          retention-days: 7
