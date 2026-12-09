@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """HTTP 请求封装：统一 base_url 拼接、超时、日志记录（敏感字段自动脱敏）。"""
 import re
+import time
 
 import requests
 
@@ -24,6 +25,10 @@ _SENSITIVE_RE = re.compile(
 
 # 单条日志最多记录的响应体长度，超长只留头部，避免 MB 级响应整串进内存
 _MAX_LOG_BODY = 500
+
+# 可重试的异常：只重试「连不上」，不重试「连上了但读超时」
+# 读超时说明请求可能已经被服务端处理，POST 重发会造成重复写入，宁可直接失败。
+_RETRYABLE = (requests.exceptions.ConnectionError, requests.exceptions.ConnectTimeout)
 
 
 def _mask(obj):
@@ -54,10 +59,14 @@ class HttpClient:
         resp = client.request("GET", "/get")
     """
 
-    def __init__(self):
+    def __init__(self, retries=None, backoff=1.0):
         conf = settings.get_env_conf()
         self.base_url = conf["base_url"].rstrip("/")
         self.timeout = conf.get("timeout", 10)
+        # retries: 连接失败时的重试次数。默认取配置里的 retries（缺省 0，不改变原有行为）；
+        # 打外部公开接口时建议在用例里显式传入，避免一次网络抖动被误判成接口缺陷。
+        self.retries = int(conf.get("retries", 0)) if retries is None else int(retries)
+        self.backoff = backoff
         self.session = requests.Session()
 
     def request(self, method: str, path: str, **kwargs) -> requests.Response:
@@ -73,13 +82,26 @@ class HttpClient:
         kwargs.setdefault("timeout", self.timeout)
 
         logger.info(">>> %s %s 参数: %s", method.upper(), url, _mask(kwargs))
-        try:
-            resp = self.session.request(method.upper(), url, **kwargs)
-            logger.info("<<< 状态码 %s 响应: %s", resp.status_code, _mask_text(resp.text))
-            return resp
-        except requests.RequestException as e:
-            logger.error("请求异常: %s %s -> %s", method, url, e)
-            raise
+        attempt = 0
+        while True:
+            try:
+                resp = self.session.request(method.upper(), url, **kwargs)
+                logger.info("<<< 状态码 %s 响应: %s", resp.status_code, _mask_text(resp.text))
+                return resp
+            except _RETRYABLE as e:
+                attempt += 1
+                if attempt > self.retries:
+                    logger.error(
+                        "请求异常（已重试 %d 次）: %s %s -> %s", self.retries, method, url, e
+                    )
+                    raise
+                logger.warning(
+                    "连接失败，第 %d/%d 次重试: %s %s -> %s", attempt, self.retries, method, url, e
+                )
+                time.sleep(self.backoff * attempt)
+            except requests.RequestException as e:
+                logger.error("请求异常: %s %s -> %s", method, url, e)
+                raise
 
     # 常用方法快捷入口
     def get(self, path, **kwargs):
