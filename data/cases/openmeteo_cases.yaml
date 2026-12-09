@@ -1,0 +1,198 @@
+# Open-Meteo 天气接口回归用例
+#
+# 被测对象：https://api.open-meteo.com/v1/forecast（免费、无需鉴权、文档公开）
+# 选它的原因：真实第三方服务、有完整的参数校验与错误约定，能覆盖正常流 + 边界 + 异常流。
+#
+# 本文件只收录「断言当前行为确定正确」的用例，因此全量执行应为绿。
+# 已知缺陷不在本文件里，见 testcases/test_openmeteo_defects.py（用 xfail 固化，
+# 既保留复现能力，又不会把主流水线刷红）。
+#
+# 运行：pytest -m external（默认 pytest 会跳过 external，避免第三方抖动污染构建）
+
+# ---------- 正常流 ----------
+- name: OM-01 取当前天气-返回 200 与温度字段
+  request:
+    method: GET
+    path: https://api.open-meteo.com/v1/forecast
+    params:
+      latitude: 52.52
+      longitude: 13.41
+      current: temperature_2m
+  expected:
+    status_code: 200
+    # 不校验字段顺序：该接口的 JSON key 顺序不稳定（见缺陷 D-07），只校验字段与取值
+    contains: '"current_units":'
+    regex: '"temperature_2m":-?\d+(\.\d+)?'
+    max_time: 3
+
+- name: OM-02 多坐标-返回数组且长度与坐标数一致
+  request:
+    method: GET
+    path: https://api.open-meteo.com/v1/forecast
+    params:
+      latitude: '52.52,48.85'
+      longitude: '13.41,2.35'
+      current: temperature_2m
+  expected:
+    status_code: 200
+    regex: '^\[\{"latitude":'
+
+- name: OM-03 timezone=auto-返回非零时区偏移
+  request:
+    method: GET
+    path: https://api.open-meteo.com/v1/forecast
+    params:
+      latitude: 52.52
+      longitude: 13.41
+      current: temperature_2m
+      timezone: auto
+  expected:
+    status_code: 200
+    contains: '"utc_offset_seconds":3600'
+
+- name: OM-04 forecast_days=16-上界内允许
+  request:
+    method: GET
+    path: https://api.open-meteo.com/v1/forecast
+    params:
+      latitude: 52.52
+      longitude: 13.41
+      daily: temperature_2m_max
+      forecast_days: 16
+  expected:
+    status_code: 200
+    contains: '"daily"'
+
+- name: OM-05 latitude=90-纬度上界不报错
+  request:
+    method: GET
+    path: https://api.open-meteo.com/v1/forecast
+    params:
+      latitude: 90
+      longitude: 13.41
+      current: temperature_2m
+  expected:
+    status_code: 200
+    contains: '"latitude":89.'
+
+- name: OM-06 尾斜杠-路径归一化后仍可访问
+  request:
+    method: GET
+    path: https://api.open-meteo.com/v1/forecast/
+    params:
+      latitude: 52.52
+      longitude: 13.41
+      current: temperature_2m
+  expected:
+    status_code: 200
+
+# ---------- 参数校验：必填 ----------
+- name: OM-07 缺 longitude-返回 400 并带 error 标记
+  request:
+    method: GET
+    path: https://api.open-meteo.com/v1/forecast
+    params:
+      latitude: 52.52
+      current: temperature_2m
+  expected:
+    status_code: 400
+    contains: '"error":true'
+
+- name: OM-08 缺坐标-提示需提供 latitude 与 longitude
+  request:
+    method: GET
+    path: https://api.open-meteo.com/v1/forecast
+    params:
+      current: temperature_2m
+  expected:
+    status_code: 400
+    contains: Provide latitude and longitude
+
+# ---------- 参数校验：取值范围 ----------
+- name: OM-09 latitude=91-越界拒绝并回显取值
+  request:
+    method: GET
+    path: https://api.open-meteo.com/v1/forecast
+    params:
+      latitude: 91
+      longitude: 13.41
+      current: temperature_2m
+  expected:
+    status_code: 400
+    contains: Latitude must be in range of -90 to 90
+
+- name: OM-10 longitude=181-经度越界拒绝
+  request:
+    method: GET
+    path: https://api.open-meteo.com/v1/forecast
+    params:
+      latitude: 52.52
+      longitude: 181
+      current: temperature_2m
+  expected:
+    status_code: 400
+    contains: Longitude must be in range of -180 to 180
+
+- name: OM-11 forecast_days=17-超出上界拒绝并给出允许区间
+  request:
+    method: GET
+    path: https://api.open-meteo.com/v1/forecast
+    params:
+      latitude: 52.52
+      longitude: 13.41
+      daily: temperature_2m_max
+      forecast_days: 17
+  expected:
+    status_code: 400
+    contains: Allowed range 0 to 16
+
+# ---------- 参数校验：格式与语义 ----------
+- name: OM-12 日期格式非法-提示 YYYY-MM-DD
+  request:
+    method: GET
+    path: https://api.open-meteo.com/v1/forecast
+    params:
+      latitude: 52.52
+      longitude: 13.41
+      daily: temperature_2m_max
+      start_date: 2026/12/01
+      end_date: 2026-12-02
+  expected:
+    status_code: 400
+    contains: YYYY-MM-DD
+
+- name: OM-13 起始日期晚于结束日期-拒绝
+  request:
+    method: GET
+    path: https://api.open-meteo.com/v1/forecast
+    params:
+      latitude: 52.52
+      longitude: 13.41
+      daily: temperature_2m_max
+      start_date: 2026-12-10
+      end_date: 2026-12-01
+  expected:
+    status_code: 400
+    contains: End-date must be larger or equals than start-date
+
+- name: OM-14 时区非法-拒绝且错误可读
+  request:
+    method: GET
+    path: https://api.open-meteo.com/v1/forecast
+    params:
+      latitude: 52.52
+      longitude: 13.41
+      current: temperature_2m
+      timezone: Mars/Olympus
+  expected:
+    status_code: 400
+    contains: Invalid timezone
+
+# ---------- 路由 ----------
+- name: OM-15 不存在的路径-返回 404 且响应体仍为 JSON
+  request:
+    method: GET
+    path: https://api.open-meteo.com/v1/nope
+  expected:
+    status_code: 404
+    contains: '"reason":"Not Found"'
