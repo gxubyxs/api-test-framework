@@ -17,6 +17,13 @@
 
 - name: 带token查询用户资料
   tags: [smoke]
+  # auth：执行前自行登录换取 ${token}，不再依赖上一条用例的 extract，
+  # 因此单跑这一条（pytest -k 带token）也能通过
+  auth:
+    path: http://127.0.0.1:8000/api/login
+    username: tester01
+    password: pass1234
+    var: token
   request:
     method: GET
     path: http://127.0.0.1:8000/api/user/profile
@@ -61,4 +68,7 @@
     status_code: 200
     json_path: code
     json_value: 0
-    db_check: "SELECT * FROM users WHERE username = 'admin'"
+    # 落库校验：只允许只读 SQL，值走 %s 绑定（不允许拼接字符串）
+    db_check:
+      sql: "SELECT id, username FROM users WHERE username = %s"
+      params: ["tester01"]
