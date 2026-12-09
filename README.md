@@ -1,14 +1,14 @@
 # api_test_framework — 接口自动化测试框架
 
 基于 **Python + pytest + requests** 的接口自动化测试框架，采用 YAML 数据驱动，
-内置 HTTP 请求封装、统一断言、日志输出与 HTML 报告；预留 Locust 压测与
-LLM（DeepSeek）Agent 扩展入口，适合作为接口测试 / 测开方向的练习与面试项目。
+内置 HTTP 请求封装、统一断言、日志输出与 HTML 报告，支持冒烟/回归分级与落库校验，
+并由 GitHub Actions 在每次提交后自动执行。
 
 ## 项目定位
 
-- 用最少依赖实现一套可读性高的接口自动化框架，方便逐行讲解原理；
+- 依赖尽量少、分层清楚，任何一层都能单独替换；
 - 数据驱动：用例写在 YAML，改用例不动代码；
-- 分层清晰：配置 / 工具 / 引擎 / 用例 各司其职，便于扩展。
+- 失败信息可读：断言失败时带期望值、实际值和响应片段，不必翻日志定位。
 
 ## 目录结构
 
@@ -105,8 +105,9 @@ export DEEPSEEK_API_KEY=你的key  # Linux/Mac
 ## 扩展入口
 
 - **压测**：`perf_locust/locustfile.py`，复用同一套业务接口定义；
-- **LLM Agent**：`core/agent/deepseek_client.py` 对接 DeepSeek（OpenAI 兼容协议），
-  可扩展为 LLM 生成用例、响应语义评测（LLM-as-Judge）、Agent 调用工具探索测试。
+- **LLM Agent（设计中）**：`core/agent/deepseek_client.py` 目前只做了最简调用封装，
+  已跑通 DeepSeek（OpenAI 兼容协议）的连通性；用例生成与响应语义评测（LLM-as-Judge）
+  尚未落地，接口预先留在 `core/agent/`，等有真实场景再实现，不做空壳。
 
 ## 设计说明
 
@@ -117,3 +118,29 @@ export DEEPSEEK_API_KEY=你的key  # Linux/Mac
 - `case_engine` 用 `pytest.mark.parametrize` 把 yaml 用例参数化，
   一条用例数据 = 一个独立测试项，报告可逐条追踪；
 - 日志用单例 Logger（按天滚动文件 + 控制台），配置全部集中在 settings.yaml。
+
+## 项目规模
+
+| 项 | 数量 |
+|---|---|
+| 核心代码（不含本地草稿目录） | 993 行 |
+| YAML 用例 | 22 条 |
+| 断言类型 | 6 类（状态码 / 包含 / JSON 值 / 正则 / 耗时 / 落库） |
+| 自研 mock 服务 | 234 行（6 个接口，支持数据重置） |
+| 测试分层 | 冒烟（3 条）+ 回归（全量） |
+
+## 已识别的限制
+
+以下是我自己用这套框架时撞到的问题，列出来而不是藏起来：
+
+- **并行执行不安全**：`CONTEXT` 是模块级全局字典，`pytest-xdist` 多进程下会互相覆盖。当前的规避方式是每条用例用 `auth` 自取凭据，不依赖跨用例传值。
+- **测试数据依赖内存态 mock**：真实环境需要数据工厂或独立测试库，现在靠 `/api/reset` 清空内存，不具备生产环境的隔离能力。
+- **未覆盖真实业务系统**：被测对象是自研 mock 与 httpbin，缺少对真实系统的接口规范逆向与缺陷发现经验。
+- **LLM 部分未实现**：只跑通了连通性，见"扩展入口"一节。
+
+## 值得记一笔的几个坑
+
+- **日志里漏 token**：早期直接打印请求参数，密码和 token 明文进日志。现在 `http_client` 对 12 类敏感 key 递归打码，响应体正则二次脱敏，并截断超长内容（500 字符），避免 MB 级响应整串进内存。
+- **`db_check` 的注入风险**：考虑到未来 yaml 可能由 LLM 生成，落库校验只放行 `SELECT / SHOW / DESC / EXPLAIN` 前缀，`DROP`、`TRUNCATE`、`UPDATE` 一律拒绝执行。
+- **诊断信息缺失**：早期用例失败只报 `AssertionError`，得翻日志才知道是哪条、期望什么。现在断言带期望值、实际值、响应片段；变量未解析时提前抛错并指出是哪个字段、依赖哪条用例的 `extract`。
+- **mock 重置静默失败**：`conftest` 里早期把异常吞掉了，导致后面一连串用例莫名失败。现在改成 `warnings.warn` 明确提示，并支持 `MOCK_RESET_TOKEN` 鉴权。
