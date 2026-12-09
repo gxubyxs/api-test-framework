@@ -18,8 +18,9 @@ api_test_framework/
 ├── common/            # 公共工具：http_client、logger、assertions
 ├── core/              # 核心引擎：case_engine（yaml 用例驱动）
 │   └── agent/         # LLM 扩展：deepseek_client（OpenAI 兼容 API）
-├── data/cases/        # YAML 用例文件
+├── data/cases/        # YAML 用例文件（含 Open-Meteo 外部接口回归）
 ├── testcases/         # pytest 用例
+├── docs/              # 缺陷报告与测试点梳理
 ├── perf_locust/       # Locust 压测脚本（扩展预留）
 ├── reports/           # HTML 测试报告（自动生成）
 ├── logs/              # 运行日志（按天滚动）
@@ -71,14 +72,20 @@ pytest
 # 2. 只跑冒烟用例
 pytest -m smoke
 
-# 3. 切换环境（改 config/settings.yaml 的 default_env 或用 -k 配合自定义）
+# 3. 跑外部接口回归（Open-Meteo，默认被排除，需显式指定）
+pytest -m external
 
-# 4. 压测（可选扩展）
+# 4. 只跑已知缺陷复现用例，并打印每条的原因
+pytest -m external testcases/test_openmeteo_defects.py -rx
+
+# 5. 切换环境（改 config/settings.yaml 的 default_env 或用 -k 配合自定义）
+
+# 6. 压测（可选扩展）
 locust -f perf_locust/locustfile.py --host https://httpbin.org
 # 无界面模式
 locust -f perf_locust/locustfile.py --host https://httpbin.org --headless -u 10 -r 2 -t 30s
 
-# 5. LLM 扩展（可选）：先设置 key
+# 7. LLM 扩展（可选）：先设置 key
 set DEEPSEEK_API_KEY=你的key     # Windows
 export DEEPSEEK_API_KEY=你的key  # Linux/Mac
 ```
@@ -102,6 +109,30 @@ export DEEPSEEK_API_KEY=你的key  # Linux/Mac
 
 新增用例只需编辑 yaml；断言支持 `status_code` / `contains` / `json_path+json_value` / `regex`。
 
+## 外部接口回归与缺陷发现
+
+除了自研 mock 与 httpbin，框架也用真实第三方接口跑过一轮完整回归：
+被测对象是 **Open-Meteo Forecast API**（免费、无需鉴权、文档公开）。
+
+| 产出 | 位置 |
+|---|---|
+| 功能回归用例（15 条，全通过） | `data/cases/openmeteo_cases.yaml` |
+| 缺陷复现用例（14 条，`xfail` 固化） | `testcases/test_openmeteo_defects.py` |
+| 缺陷报告（12 条，含复现与期望行为） | `docs/Open-Meteo-接口缺陷报告.md` |
+
+发现的 12 条问题里有 1 条是**输出错误**（HEAD 的 `Content-Length` 恒为 8，与响应实际长度无关），
+其余集中在错误信息与响应头契约上。共性根因是"正常路径打磨得很好、异常路径没有统一收口"——
+这个判断比逐条列 bug 更有价值，因为它指向一次能修掉多条的重构方向。
+
+三个设计上的取舍值得说明：
+
+1. **外部依赖默认不进主流水线**（`pytest.ini` 里 `-m "not external"`）。第三方抖动不该让构建变红，
+   否则团队很快就会开始忽略红灯。
+2. **缺陷用例断言的是"正确行为"，不是 `assert False`**。缺陷单写在文档里会过期，写成会跑的用例不会；
+   上游修好之后用例变成 `XPASS`，等于自动提醒关单。
+3. **外部调用带连接重试**（`HttpClient(retries=2)`），但只重试"连不上"，不重试"读超时"——
+   读超时时请求可能已被服务端处理，POST 重发会造成重复写入。
+
 ## 扩展入口
 
 - **压测**：`perf_locust/locustfile.py`，复用同一套业务接口定义；
@@ -123,11 +154,12 @@ export DEEPSEEK_API_KEY=你的key  # Linux/Mac
 
 | 项 | 数量 |
 |---|---|
-| 核心代码（不含本地草稿目录） | 993 行 |
-| YAML 用例 | 22 条 |
+| 核心代码（不含本地草稿目录） | 1258 行 |
+| YAML 用例 | 37 条（mock 18 + httpbin 4 + Open-Meteo 15） |
 | 断言类型 | 6 类（状态码 / 包含 / JSON 值 / 正则 / 耗时 / 落库） |
 | 自研 mock 服务 | 234 行（6 个接口，支持数据重置） |
-| 测试分层 | 冒烟（3 条）+ 回归（全量） |
+| 测试分层 | 冒烟（3 条）+ 回归（全量）+ 外部（`-m external`） |
+| 已发现真实缺陷 | 12 条（1 输出错误 / 5 中危 / 4 低危 / 2 建议） |
 
 ## 已识别的限制
 
@@ -135,7 +167,9 @@ export DEEPSEEK_API_KEY=你的key  # Linux/Mac
 
 - **并行执行不安全**：`CONTEXT` 是模块级全局字典，`pytest-xdist` 多进程下会互相覆盖。当前的规避方式是每条用例用 `auth` 自取凭据，不依赖跨用例传值。
 - **测试数据依赖内存态 mock**：真实环境需要数据工厂或独立测试库，现在靠 `/api/reset` 清空内存，不具备生产环境的隔离能力。
-- **未覆盖真实业务系统**：被测对象是自研 mock 与 httpbin，缺少对真实系统的接口规范逆向与缺陷发现经验。
+- **真实系统覆盖仍有限**：已经用 Open-Meteo 跑过一轮真实接口回归并出了缺陷报告，但它是公开 GET 接口，
+  缺少**带鉴权、有状态、有写操作**的业务系统经验（注册登录是自建 mock 模拟的）。
+- **未覆盖限流与并发**：`429` 与 `Retry-After` 的行为没测到，需要打到 600 次/分钟才触发，单条 pytest 不适合做这件事。
 - **LLM 部分未实现**：只跑通了连通性，见"扩展入口"一节。
 
 ## 值得记一笔的几个坑
