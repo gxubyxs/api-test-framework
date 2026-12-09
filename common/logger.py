@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""日志工具：控制台 + 文件双输出，文件按日期滚动。"""
+"""日志工具：控制台 + 文件双输出，文件按天自动轮转。"""
 import logging
 import os
-import time
 from datetime import datetime, timedelta
+from logging.handlers import TimedRotatingFileHandler
 
 from config import settings
 
@@ -22,12 +22,10 @@ class Logger:
         if getattr(self, "_inited", False):
             return
         log_conf = settings.get("log", {})
-        level = getattr(logging, log_conf.get("level", "INFO"))
+        level = getattr(logging, str(log_conf.get("level", "INFO")).upper(), logging.INFO)
         log_dir = os.path.join(settings.ROOT_DIR, log_conf.get("dir", "logs"))
         os.makedirs(log_dir, exist_ok=True)
-
-        # 日志文件名带日期，方便按天排查
-        log_file = os.path.join(log_dir, time.strftime("%Y-%m-%d") + ".log")
+        retention = int(log_conf.get("retention_days", 7))
 
         formatter = logging.Formatter(
             "%(asctime)s [%(levelname)s] %(name)s - %(message)s"
@@ -35,17 +33,27 @@ class Logger:
 
         self._logger = logging.getLogger("api_test")
         self._logger.setLevel(level)
+        # 不向 root 传播，否则 pytest / 第三方库再配一次 handler 就会出现重复行
+        self._logger.propagate = False
 
-        fh = logging.FileHandler(log_file, encoding="utf-8")
-        fh.setFormatter(formatter)
-        ch = logging.StreamHandler()
-        ch.setFormatter(formatter)
-        self._logger.addHandler(fh)
-        self._logger.addHandler(ch)
+        # 只有没挂过 handler 才装，避免模块 reload 后日志重复输出
+        if not self._logger.handlers:
+            fh = TimedRotatingFileHandler(
+                os.path.join(log_dir, "app.log"),
+                when="midnight",
+                backupCount=retention,
+                encoding="utf-8",
+            )
+            fh.setFormatter(formatter)
+            ch = logging.StreamHandler()
+            ch.setFormatter(formatter)
+            self._logger.addHandler(fh)
+            self._logger.addHandler(ch)
+
         self._inited = True
 
-        # 清理超过保留天数的旧日志（放在 logger 建好之后，便于打印清理结果）
-        self._clean_expired(log_dir, int(log_conf.get("retention_days", 7)))
+        # 清理历史遗留的「日期命名」日志（旧版本产物），新日志由 backupCount 自动回收
+        self._clean_expired(log_dir, retention)
 
     def _clean_expired(self, log_dir, retention_days):
         """删除文件名是日期、且早于保留天数的 .log；非日期命名的文件一律不动。"""
