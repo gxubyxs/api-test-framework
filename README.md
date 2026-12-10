@@ -14,16 +14,21 @@
 
 ```
 api_test_framework/
+├── .github/workflows/  # CI：push 后自动跑全量用例并归档 HTML 报告
 ├── config/            # 配置：settings.yaml（环境切换）、settings.py（加载器）
-├── common/            # 公共工具：http_client、logger、assertions
+├── common/            # 公共工具：http_client、logger、assertions、db
 ├── core/              # 核心引擎：case_engine（yaml 用例驱动）
 │   └── agent/         # LLM 扩展：deepseek_client（OpenAI 兼容 API）
-├── data/cases/        # YAML 用例文件（含 Open-Meteo 外部接口回归）
+├── data/cases/        # YAML 用例文件（mock 18 + httpbin 4 + Open-Meteo 15）
+├── mock/              # 自研 mock 服务（标准库 http.server，6 个接口）
+├── sql/               # 建库建表脚本与 SQL 练习库
 ├── testcases/         # pytest 用例
-├── docs/              # 缺陷报告与测试点梳理
-├── perf_locust/       # Locust 压测脚本（扩展预留）
+├── docs/              # 缺陷报告、审读训练、SQL 与网络最小集
+├── tools/             # 用例静态体检（audit_cases.py）
+├── perf_locust/       # Locust 压测脚本
 ├── reports/           # HTML 测试报告（自动生成）
 ├── logs/              # 运行日志（按天滚动）
+├── AGENTS.md          # AI 工具协作约定：运行方式、YAML 契约、禁止项
 ├── pytest.ini         # pytest 配置
 └── requirements.txt   # 依赖清单
 ```
@@ -55,8 +60,22 @@ pytest
 mock 提供 `POST /api/reset` 重置内存数据，`conftest.py` 会在会话开始前自动调用，
 因此固定用户名的注册用例可以反复执行，不需要手动重启 mock。
 
-落库校验用例（`expected.db_check`）需要真实 MySQL：未配置 `DB_HOST` / `DB_USER` /
-`DB_PASSWORD` / `DB_NAME` 环境变量时，框架会自动跳过该断言，不影响其余用例通过。
+落库校验用例（`expected.db_check`）需要真实 MySQL。建库建表脚本在 `sql/`：
+
+```bash
+# 1) 一次性：建库、建账号（只授 test_db / sql_practice 两个库）
+mysql -u root -p --default-character-set=utf8mb4 < sql/00_create_user.sql
+
+# 2) 可反复：建表并灌数据
+mysql -u root -p --default-character-set=utf8mb4 < sql/01_init_framework_db.sql
+
+# 3) 可反复：练习库（SQL 练习用，见 docs/SQL-测试岗速成.md）
+mysql -u root -p --default-character-set=utf8mb4 < sql/02_practice_seed.sql
+```
+
+账号密码与 `common/db.py` 的默认值一致（`test_user` / `change_me` / `test_db`），
+所以**不需要配任何环境变量**就能连上，`db_check` 会从 skipped 变成真正执行。
+需要指向别的库时再用环境变量覆盖：
 
 ```bash
 # Windows 配置数据库（PowerShell）
@@ -140,6 +159,15 @@ export DEEPSEEK_API_KEY=你的key  # Linux/Mac
   已跑通 DeepSeek（OpenAI 兼容协议）的连通性；用例生成与响应语义评测（LLM-as-Judge）
   尚未落地，接口预先留在 `core/agent/`，等有真实场景再实现，不做空壳。
 
+## AI 协作约定
+
+若用 AI 工具（Codex / Claude / Cursor / Copilot 等）参与本项目，开工前让它先读 `AGENTS.md`：
+里面写了运行方式、YAML 用例契约（缩进层级、成对字段、`${uniq}`）、断言边界，
+以及七个会「静默失败」的坑。
+
+口头交代一遍要两千字，写进文件一次就够。多工具协作时这也是唯一可靠的保持一致的方式——
+工具之间不共享记忆，仓库里的文件共享。
+
 ## 设计说明
 
 - `HttpClient` 基于 `requests.Session`：复用 TCP 连接、统一 base_url 与超时、
@@ -166,7 +194,9 @@ export DEEPSEEK_API_KEY=你的key  # Linux/Mac
 以下是我自己用这套框架时撞到的问题，列出来而不是藏起来：
 
 - **并行执行不安全**：`CONTEXT` 是模块级全局字典，`pytest-xdist` 多进程下会互相覆盖。当前的规避方式是每条用例用 `auth` 自取凭据，不依赖跨用例传值。
-- **测试数据依赖内存态 mock**：真实环境需要数据工厂或独立测试库，现在靠 `/api/reset` 清空内存，不具备生产环境的隔离能力。
+- **业务数据仍依赖内存态 mock**：落库校验已经接到真实 MySQL（`test_db`），但被测业务本身还是
+  mock 服务的进程内字典，靠 `/api/reset` 清空。真实环境需要数据工厂或独立测试库，并且要处理
+  「测试写入的数据如何回收」——这部分还没做。
 - **真实系统覆盖仍有限**：已经用 Open-Meteo 跑过一轮真实接口回归并出了缺陷报告，但它是公开 GET 接口，
   缺少**带鉴权、有状态、有写操作**的业务系统经验（注册登录是自建 mock 模拟的）。
 - **未覆盖限流与并发**：`429` 与 `Retry-After` 的行为没测到，需要打到 600 次/分钟才触发，单条 pytest 不适合做这件事。
