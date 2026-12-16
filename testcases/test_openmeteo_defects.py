@@ -13,13 +13,14 @@
 import json
 
 import pytest
+import allure
 
 from common.http_client import HttpClient
 
 BASE = "https://api.open-meteo.com/v1/forecast"
 NORMAL = {"latitude": 52.52, "longitude": 13.41, "current": "temperature_2m"}
 
-pytestmark = pytest.mark.external
+pytestmark = [pytest.mark.external, allure.feature("第三方接口 · 缺陷复现")]
 
 
 @pytest.fixture(scope="module")

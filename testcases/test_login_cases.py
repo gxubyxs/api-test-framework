@@ -3,6 +3,7 @@
 
 
 import pytest
+import allure
 
 from core.case_engine import load_case_file, run_yaml_case
 
@@ -22,6 +23,8 @@ def _build_params(cases):
 @pytest.mark.parametrize("case", _build_params(CASES))
 def test_login_cases(client,case):
     """逐行执行 yaml 用例，断言失败时输出用例名方便定位。"""
+    allure.dynamic.feature("登录鉴权")
+    allure.dynamic.title(case["name"])
     try:
         run_yaml_case(client,case)
     except AssertionError as e:

@@ -8,13 +8,14 @@
 运行：pytest -m external
 """
 import pytest
+import allure
 
 from common.http_client import HttpClient
 from core.case_engine import load_case_file, run_yaml_case
 
 CASES = load_case_file("openmeteo_cases.yaml")
 
-pytestmark = pytest.mark.external
+pytestmark = [pytest.mark.external, allure.feature("第三方接口 · 天气查询")]
 
 
 @pytest.fixture(scope="module")
@@ -29,6 +30,7 @@ def online_client():
 @pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])
 def test_openmeteo_cases(online_client, case):
     """逐条执行 yaml 用例，断言失败时输出用例名方便定位。"""
+    allure.dynamic.title(case["name"])
     try:
         run_yaml_case(online_client, case)
     except AssertionError as e:
