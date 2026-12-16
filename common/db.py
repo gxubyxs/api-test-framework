@@ -69,6 +69,21 @@ def query_one(sql, params=None):
         raise
 
 
+def query_one_dict(sql, params=None):
+    """查一条记录并返回 {列名: 值} 的 dict，供落库校验按字段名比对。
+
+    与 query_one 的区别：query_one 返回 tuple，只有值没有列名，无法按字段比对。
+    """
+    conn = _get_conn()
+    try:
+        with conn.cursor(pymysql.cursors.DictCursor) as cursor:
+            cursor.execute(sql, params)
+            return cursor.fetchone()
+    except pymysql.MySQLError:
+        close_conn()
+        raise
+
+
 def is_available():
     """检测数据库是否可连，供需要落库校验的用例做快速跳过判断。"""
     try:

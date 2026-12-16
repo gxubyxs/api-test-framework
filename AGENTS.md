@@ -94,7 +94,7 @@ assert_json_value(resp, json_path, expected)
 assert_contains(resp, text)
 assert_regex(resp, pattern)
 assert_max_time(resp, max_seconds)
-assert_db_record(sql, params=None)
+assert_db_record(sql, params=None, expect=None)
 ```
 
 - 需要新断言类型 → 加到 `assertions.py` + 在 `case_engine.run_yaml_case` 里分派，**不要**在 `testcases/` 里写 `if` 判断。
