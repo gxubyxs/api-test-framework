@@ -31,17 +31,39 @@ def load_case_file(filename: str) -> list:
 
 
 def _fill_dynamic(obj, ctx=None):
-    """递归替换用例的 ${uniq} 和 ${变量名}（变量取自 ctx，默认 CONTEXT）。"""
+    """把用例里的 ${uniq} 和 ${变量名} 替换成真实值（变量取自 ctx，默认 CONTEXT）。
+
+    ===== 练习：从零写出这个函数 =====
+
+    规则（这是需求，不是答案）：
+      1. 字典 → 对每个 value 递归，返回新的字典
+      2. 列表 → 对每个元素递归，返回新的列表
+      3. 字符串 → 先把 ${uniq} 换成 6 位随机串，再把 ctx 里的每个变量逐个替换进去
+      4. 其他类型（int / float / bool / None）→ 原样返回
+
+    约束：
+      - 不要修改入参（返回新对象）
+      - ctx 为空时用全局 CONTEXT
+
+    写完自测：
+      python -c "from core.case_engine import _fill_dynamic; print(_fill_dynamic({'a': 'x_${uniq}', 'b': '${token}', 'c': [1, '${token}']}, {'token': 'tk_9'}))"
+      期望：a 带 6 位随机串、b == 'tk_9'、c == [1, 'tk_9']
+
+    卡住超过 10 分钟，再看 core/case_engine.py.bak（只看你卡住的那一行）。
+    """
     ctx = CONTEXT if ctx is None else ctx
-    if isinstance(obj, dict):
-        return {k: _fill_dynamic(v, ctx) for k, v in obj.items()}
-    if isinstance(obj, list):
-        return [_fill_dynamic(v, ctx) for v in obj]
-    if isinstance(obj, str):
+    if isinstance(obj,dict):
+    #1.新建一个字典
+    #2. 遍历obj,items() 每项key 不动、 value 递归
+        return {k: _fill_dynamic(v,ctx) for k,v in obj.items()}
+    if isinstance(obj,str):
         obj = obj.replace("${uniq}", uuid.uuid4().hex[:6])
         for key, val in ctx.items():
-            obj = obj.replace("${" + key + "}", str(val))
+            obj = obj.replace("${" + key +"}", str(val))
         return obj
+    #3.递归调用自己
+    if isinstance(obj,list):
+        return [_fill_dynamic(items,ctx) for items in obj]
     return obj
 
 
