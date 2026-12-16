@@ -23,7 +23,7 @@ api_test_framework/
 ├── mock/              # 自研 mock 服务（标准库 http.server，6 个接口）
 ├── sql/               # 建库建表脚本与 SQL 练习库
 ├── testcases/         # pytest 用例
-├── docs/              # 缺陷报告、审读训练、SQL 与网络最小集
+├── docs/              # 需求文档、测试点、缺陷报告
 ├── tools/             # 用例静态体检（audit_cases.py）
 ├── perf_locust/       # Locust 压测脚本
 ├── reports/           # 测试报告（pytest-html + Allure，自动生成）
@@ -69,7 +69,7 @@ mysql -u root -p --default-character-set=utf8mb4 < sql/00_create_user.sql
 # 2) 可反复：建表并灌数据
 mysql -u root -p --default-character-set=utf8mb4 < sql/01_init_framework_db.sql
 
-# 3) 可反复：练习库（SQL 练习用，见 docs/SQL-测试岗速成.md）
+# 3) 可反复：练习库（SQL 练习用）
 mysql -u root -p --default-character-set=utf8mb4 < sql/02_practice_seed.sql
 ```
 
