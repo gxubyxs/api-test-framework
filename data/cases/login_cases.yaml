@@ -72,3 +72,16 @@
     db_check:
       sql: "SELECT id, username FROM users WHERE username = %s"
       params: ["tester01"]
+      expect:
+        username: tester01
+    
+- name: 带无效token查询用户的资料
+  request:
+    method: GET
+    path: http://127.0.0.1:8000/api/user/profile
+    headers:
+      Authorization: invalid_token_teest_999
+  expected:
+    status_code: 401
+    json_path: code
+    json_value: 40104
