@@ -26,7 +26,7 @@ api_test_framework/
 ├── docs/              # 缺陷报告、审读训练、SQL 与网络最小集
 ├── tools/             # 用例静态体检（audit_cases.py）
 ├── perf_locust/       # Locust 压测脚本
-├── reports/           # HTML 测试报告（自动生成）
+├── reports/           # 测试报告（pytest-html + Allure，自动生成）
 ├── logs/              # 运行日志（按天滚动）
 ├── AGENTS.md          # AI 工具协作约定：运行方式、YAML 契约、禁止项
 ├── pytest.ini         # pytest 配置
@@ -85,8 +85,12 @@ $env:DB_HOST="127.0.0.1"; $env:DB_USER="test_user"; $env:DB_PASSWORD="你的密�
 ## 运行命令
 
 ```bash
-# 1. 跑全部接口自动化用例（生成 reports/report.html）
+# 1. 跑全部接口自动化用例（同时产出 pytest-html 与 Allure 原始数据）
 pytest
+
+# 1.1 生成并查看 Allure 报告（需要 allure 命令行工具，依赖 Java 8+）
+allure generate reports/allure-results -o reports/allure-report --clean
+allure open reports/allure-report
 
 # 2. 只跑冒烟用例
 pytest -m smoke
